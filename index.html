@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>بيانات التحويل البنكي</title>
+<style>
+  :root { --purple:#3b1f5e; --purple2:#56307f; --cream:#f5eedf; --cream2:#fbf7ef; --ink:#2a1c3d; --muted:#7a6a8c; --line:#e8dfcd; --ok:#2e8b57; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 0 48px;
+    font-family: system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+    background: var(--cream); color: var(--ink); line-height: 1.5;
+  }
+  header {
+    background: var(--purple); color: var(--cream2); text-align: center;
+    padding: 26px 16px 46px; border-radius: 0 0 26px 26px;
+  }
+  h1 { font-size: 23px; margin: 0 0 6px; }
+  .hint { color: #e3d6f0; font-size: 15px; margin: 0; }
+  .wrap { max-width: 520px; margin: -28px auto 0; padding: 0 14px; }
+  .card {
+    background: var(--cream2); border-radius: 18px; padding: 6px 16px 16px;
+    margin-bottom: 18px; border: 1px solid var(--line);
+    box-shadow: 0 6px 18px rgba(59,31,94,.10);
+  }
+  .bank {
+    direction: ltr; text-align: left; font-size: 20px; font-weight: 800;
+    color: var(--purple); padding: 12px 0 10px; border-bottom: 2px solid var(--line);
+  }
+  .row { border-top: 1px solid var(--line); padding: 12px 0; }
+  .bank + .row { border-top: 0; }
+  .label { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .line { display: flex; align-items: center; gap: 12px; direction: ltr; }
+  .value {
+    flex: 1; direction: ltr; unicode-bidi: isolate; text-align: left;
+    font-size: 18px; font-weight: 700; overflow-wrap: anywhere;
+    user-select: all; -webkit-user-select: all;
+  }
+  .num { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+         letter-spacing: .5px; word-break: break-all; font-size: 17px; }
+  button {
+    font: inherit; font-size: 17px; font-weight: 700; border: 0; cursor: pointer;
+    border-radius: 12px; padding: 12px 16px; min-width: 92px; min-height: 48px;
+    background: var(--purple); color: var(--cream2); -webkit-tap-highlight-color: transparent;
+    direction: rtl; flex-shrink: 0;
+  }
+  button:active { transform: scale(.97); background: var(--purple2); }
+  button.done { background: var(--ok); }
+  .all { width: 100%; margin-top: 6px; background: transparent; color: var(--purple);
+         border: 2px solid var(--purple); }
+  .all.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--purple); color: var(--cream2); padding: 12px 24px; border-radius: 999px;
+    font-size: 17px; opacity: 0; transition: opacity .2s; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,.2);
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>بيانات التحويل البنكي</h1>
+  <p class="hint">دوس «نسخ» جنب أي بيان، وبعدين الصقه في تطبيق البنك</p>
+</header>
+<div class="wrap">
+  <div id="cards"></div>
+</div>
+<div class="toast" id="toast">تم النسخ ✓</div>
+
+<script>
+// ===== البيانات: عدّل هنا بس =====
+const ACCOUNTS = [
+  { bank: "Mashreq Bank", holder: "Abd El Rahman Ahmed Ahmed Al Naqib", account: "059101128256", iban: "EG590046020100000059101128256" },
+  { bank: "Emirates NBD", holder: "ESLAM KASEM", account: "1019120805001", iban: "EG200014001600001019120805001" }
+];
+// =================================
+
+// Strip spaces, dashes and invisible direction marks so the pasted value is exact.
+const clean = s => String(s).replace(/[\s ​-‏‪-‮⁦-⁩-]/g, "");
+
+const toast = document.getElementById("toast");
+let toastTimer;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1500);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    // Fallback for older phones / in-app browsers
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+    ta.remove(); return ok;
+  }
+}
+
+function flash(btn, label) {
+  const old = btn.dataset.label;
+  btn.textContent = label; btn.classList.add("done");
+  setTimeout(() => { btn.textContent = old; btn.classList.remove("done"); }, 1500);
+}
+
+function row(label, shown, copyVal, isNum) {
+  const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<div class="label"></div><div class="line"><div class="value"></div><button type="button" data-label="نسخ">نسخ</button></div>`;
+  r.querySelector(".label").textContent = label;
+  const v = r.querySelector(".value"); v.textContent = shown;
+  v.dir = "ltr";
+  if (isNum) v.classList.add("num");
+  const b = r.querySelector("button");
+  b.onclick = async () => {
+    if (await copyText(copyVal)) { flash(b, "تم النسخ ✓"); showToast("تم النسخ ✓"); }
+    else showToast("مقدرناش ننسخ، اضغط مطوّل على الرقم");
+  };
+  return r;
+}
+
+const box = document.getElementById("cards");
+ACCOUNTS.forEach(a => {
+  const c = document.createElement("div"); c.className = "card";
+  const h = document.createElement("div"); h.className = "bank"; h.textContent = a.bank;
+  c.appendChild(h);
+  const acc = clean(a.account), iban = clean(a.iban).toUpperCase();
+  c.appendChild(row("اسم صاحب الحساب", a.holder, a.holder.trim(), false));
+  c.appendChild(row("رقم الحساب", acc, acc, true));
+  c.appendChild(row("رقم الآيبان (IBAN)", iban, iban, true));
+  const all = document.createElement("button");
+  all.type = "button"; all.className = "all"; all.dataset.label = "نسخ الكل"; all.textContent = "نسخ الكل";
+  all.onclick = async () => {
+    const txt = `البنك: ${a.bank}\nالاسم: ${a.holder.trim()}\nرقم الحساب: ${acc}\nIBAN: ${iban}`;
+    if (await copyText(txt)) { flash(all, "تم نسخ الكل ✓"); showToast("تم النسخ ✓"); }
+  };
+  c.appendChild(all);
+  box.appendChild(c);
+});
+</script>
+</body>
+</html>
