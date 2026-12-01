@@ -21,9 +21,21 @@
   }
   .wrap { max-width: 460px; margin: 0 auto; }
 
-  .top { text-align: center; margin-bottom: 22px; }
+  .top { text-align: center; margin-bottom: 18px; }
   .top h1 { font-size: 19px; font-weight: 700; margin: 0; color: var(--plum); letter-spacing: .2px; }
   .top p { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+
+  /* Personal / Company switch */
+  .tabs {
+    display: flex; gap: 4px; padding: 4px; margin: 0 auto 20px; direction: ltr;
+    background: #ece4d3; border-radius: 999px; max-width: 320px;
+  }
+  .tab {
+    flex: 1; height: 38px; border: 0; border-radius: 999px; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 600; color: var(--plum);
+    background: transparent; -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s;
+  }
+  .tab.on { background: var(--plum); color: var(--cream); box-shadow: 0 4px 12px rgba(30,11,41,.18); }
 
   .card {
     background: var(--cream2); border-radius: 22px; overflow: hidden;
@@ -33,9 +45,15 @@
   .head {
     background: linear-gradient(135deg, var(--plum) 0%, var(--plum3) 100%);
     color: var(--cream); padding: 18px 20px 16px; direction: ltr; text-align: left;
+    display: flex; align-items: center; gap: 12px;
   }
+  .head .t { flex: 1; min-width: 0; }
   .head .bank { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
   .head .holder { font-size: 13.5px; color: var(--soft); margin-top: 3px; }
+  .cur {
+    flex-shrink: 0; font-size: 12.5px; font-weight: 700; letter-spacing: 1px;
+    padding: 5px 11px; border-radius: 999px; color: var(--plum); background: var(--cream);
+  }
 
   .rows { padding: 4px 20px 8px; }
   .row {
@@ -86,15 +104,24 @@
     <h1>Bank Account Details</h1>
     <p>دوس «نسخ» جنب أي بيان والصقه في تطبيق البنك</p>
   </div>
+  <div class="tabs" id="tabs"></div>
   <div id="cards"></div>
 </div>
 <div class="toast" id="toast">تم النسخ ✓</div>
 
 <script>
 // ===== البيانات: عدّل هنا بس =====
-const ACCOUNTS = [
-  { bank: "Mashreq Bank", holder: "Abd El Rahman Ahmed Ahmed Al Naqib", account: "059101128256", iban: "EG590046020100000059101128256" },
-  { bank: "Emirates NBD", holder: "ESLAM KASEM", account: "1019120805001", iban: "EG200014001600001019120805001" }
+// id = اللي بيتكتب بعد # في اللينك علشان يفتح على القسم ده على طول (مثلاً ...#company)
+const GROUPS = [
+  { id: "personal", tab: "Personal", accounts: [
+    { bank: "Mashreq Bank", holder: "Abd El Rahman Ahmed Ahmed Al Naqib", account: "059101128256", iban: "EG590046020100000059101128256" },
+    { bank: "Emirates NBD", holder: "ESLAM KASEM", account: "1019120805001", iban: "EG200014001600001019120805001" }
+  ]},
+  { id: "company", tab: "Corporate", accounts: [
+    { bank: "Emirates NBD", currency: "EGP", holder: "Axis Tec for Technical Solution", account: "1019922357601", iban: "EG80 0014 0016 0000 1019 9223 5760 1" },
+    { bank: "Emirates NBD", currency: "USD", holder: "Axis Tec for Technical Solution", account: "1029922357602", iban: "EG88 0014 0016 0000 1029 9223 5760 2" },
+    { bank: "Emirates NBD", currency: "SAR", holder: "Axis Tec for Technical Solution", account: "1029922357603", iban: "EG61 0014 0016 0000 1029 9223 5760 3" }
+  ]}
 ];
 // =================================
 
@@ -150,13 +177,17 @@ function row(label, value, isNum) {
   return r;
 }
 
-const box = document.getElementById("cards");
-ACCOUNTS.forEach(a => {
+function card(a) {
   const holder = a.holder.trim(), acc = clean(a.account), iban = clean(a.iban).toUpperCase();
   const c = document.createElement("section"); c.className = "card";
   const h = document.createElement("div"); h.className = "head";
-  h.innerHTML = '<div class="bank"></div><div class="holder">Bank account</div>';
+  h.innerHTML = '<div class="t"><div class="bank"></div><div class="holder"></div></div>';
   h.querySelector(".bank").textContent = a.bank;
+  h.querySelector(".holder").textContent = a.currency ? a.currency + " account" : "Bank account";
+  if (a.currency) {
+    const cur = document.createElement("span"); cur.className = "cur"; cur.textContent = a.currency;
+    h.appendChild(cur);
+  }
   c.appendChild(h);
 
   const rows = document.createElement("div"); rows.className = "rows";
@@ -168,15 +199,31 @@ ACCOUNTS.forEach(a => {
   const all = document.createElement("button");
   all.type = "button"; all.className = "all"; all.textContent = "نسخ كل البيانات";
   all.onclick = async () => {
-    const txt = `Bank: ${a.bank}\nName: ${holder}\nAccount No: ${acc}\nIBAN: ${iban}`;
+    const txt = `Bank: ${a.bank}\nName: ${holder}\n` + (a.currency ? `Currency: ${a.currency}\n` : "") +
+                `Account No: ${acc}\nIBAN: ${iban}`;
     if (await copyText(txt)) {
       all.textContent = "تم نسخ كل البيانات ✓"; all.classList.add("done"); showToast("تم النسخ ✓");
       clearTimeout(all._t); all._t = setTimeout(() => { all.textContent = "نسخ كل البيانات"; all.classList.remove("done"); }, 1600);
     }
   };
   c.appendChild(all);
-  box.appendChild(c);
+  return c;
+}
+
+const tabs = document.getElementById("tabs"), box = document.getElementById("cards");
+function show(id) {
+  const g = GROUPS.find(x => x.id === id) || GROUPS[0];
+  box.replaceChildren(...g.accounts.map(card));
+  tabs.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.id === g.id));
+}
+GROUPS.forEach(g => {
+  const t = document.createElement("button");
+  t.type = "button"; t.className = "tab"; t.dataset.id = g.id; t.textContent = g.tab;
+  t.onclick = () => { history.replaceState(null, "", "#" + g.id); show(g.id); };
+  tabs.appendChild(t);
 });
+show(location.hash.slice(1));
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 </script>
 </body>
 </html>
